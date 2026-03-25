@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IG Leads Deduplicator — Neo Media Key</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;500;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #222222;
+    --border2: #2e2e2e;
+    --text: #f0f0f0;
+    --muted: #666;
+    --accent: #c8f135;
+    --accent-dim: rgba(200,241,53,0.12);
+    --red: #ff4d4d;
+    --red-dim: rgba(255,77,77,0.1);
+    --amber: #f5a623;
+    --amber-dim: rgba(245,166,35,0.1);
+    --blue: #4fa3ff;
+    --blue-dim: rgba(79,163,255,0.1);
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    padding: 40px 20px;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 32px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-bottom: 4px; }
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+  h1 span { color: var(--accent); }
+  .status-pill {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; font-family: 'JetBrains Mono', monospace; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 100px; white-space: nowrap;
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; flex-shrink: 0; }
+  .dot.green { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+  .dot.amber { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+  .dot.red { background: var(--red); }
+
+  /* Name input */
+  .name-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 24px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 14px 16px;
+  }
+  .name-row label { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+  .name-row input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 500;
+  }
+  .name-row input::placeholder { color: #333; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; }
+  .stat-num { font-size: 28px; font-weight: 800; color: var(--text); font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1; }
+  .stat-num.accent { color: var(--accent); }
+  .stat-lbl { font-size: 10px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+
+  .input-section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 14px;
+  }
+  .input-section:focus-within { border-color: var(--border2); }
+  .input-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .input-label { font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  .line-count { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--muted); }
+  textarea {
+    width: 100%; min-height: 180px; resize: vertical;
+    background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; line-height: 1.7; padding: 14px 16px;
+  }
+  textarea::placeholder { color: #333; }
+
+  .actions { display: flex; gap: 10px; margin-bottom: 28px; }
+  .btn {
+    padding: 12px 20px; font-size: 13px; font-weight: 700;
+    font-family: 'Syne', sans-serif; letter-spacing: 0.02em;
+    border-radius: var(--radius); border: 1px solid var(--border2);
+    background: transparent; color: var(--text); cursor: pointer;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface2); border-color: #444; }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-accent { background: var(--accent); color: #0a0a0a; border-color: var(--accent); flex: 1; }
+  .btn-accent:hover:not(:disabled) { background: #d4f540; border-color: #d4f540; }
+  .btn-ghost { color: var(--muted); border-color: var(--border); }
+  .btn-ghost:hover:not(:disabled) { color: var(--text); }
+  .btn-danger { color: var(--red); border-color: var(--red-dim); }
+  .btn-danger:hover:not(:disabled) { background: var(--red-dim); }
+
+  .result-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 14px;
+    animation: slideUp 0.2s ease;
+  }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .result-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .result-title { font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag { font-size: 10px; font-weight: 700; font-family: 'JetBrains Mono', monospace; padding: 3px 9px; border-radius: 100px; letter-spacing: 0.05em; }
+  .tag-green { background: var(--accent-dim); color: var(--accent); border: 1px solid rgba(200,241,53,0.25); }
+  .tag-red { background: var(--red-dim); color: var(--red); border: 1px solid rgba(255,77,77,0.2); }
+  .tag-amber { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245,166,35,0.2); }
+  .tag-blue { background: var(--blue-dim); color: var(--blue); border: 1px solid rgba(79,163,255,0.2); }
+  .result-links {
+    font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.8;
+    padding: 14px 16px; max-height: 220px; overflow-y: auto;
+    color: #aaa; white-space: pre-wrap; word-break: break-all;
+  }
+  .result-links::-webkit-scrollbar { width: 4px; }
+  .result-links::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+  .result-actions { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
+
+  .history-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 14px; animation: slideUp 0.2s ease; }
+  .history-header { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); font-family: 'JetBrains Mono', monospace; display: flex; justify-content: space-between; align-items: center; }
+  .session-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 16px; border-bottom: 1px solid var(--border); transition: background 0.1s; cursor: pointer; }
+  .session-row:last-child { border-bottom: none; }
+  .session-row:hover { background: var(--surface2); }
+  .session-date { font-size: 12px; color: var(--text); font-family: 'JetBrains Mono', monospace; }
+  .session-meta { font-size: 10px; color: var(--muted); font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+  .empty { padding: 20px 16px; font-size: 12px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+
+  /* Sync banner */
+  .sync-banner {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px;
+    font-size: 11px; font-family: 'JetBrains Mono', monospace;
+    color: var(--muted); margin-bottom: 14px;
+    transition: all 0.3s;
+  }
+  .sync-banner.syncing { border-color: rgba(245,166,35,0.3); color: var(--amber); }
+  .sync-banner.success { border-color: rgba(200,241,53,0.3); color: var(--accent); }
+  .sync-banner.error { border-color: rgba(255,77,77,0.3); color: var(--red); }
+
+  .bottom-bar { display: flex; justify-content: space-between; align-items: center; padding-top: 20px; border-top: 1px solid var(--border); margin-top: 28px; }
+  .footer-text { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: #333; }
+  .footer-text span { color: var(--muted); }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--border2); border-radius: var(--radius); padding: 10px 16px; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--text); opacity: 0; transform: translateY(8px); transition: all 0.2s; pointer-events: none; z-index: 999; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div>
+      <div class="logo">Neo Media Key</div>
+      <h1>IG Leads <span>Deduplicator</span></h1>
+    </div>
+    <div class="status-pill">
+      <div class="dot" id="ready-dot"></div>
+      <span id="status-text">Connecting...</span>
+    </div>
+  </div>
+
+  <!-- Who are you -->
+  <div class="name-row">
+    <label>Your name</label>
+    <input type="text" id="user-name" placeholder="e.g. Ashwani, Kartikeya, Aryan..." maxlength="40" oninput="saveName()" />
+  </div>
+
+  <!-- Sync status -->
+  <div class="sync-banner" id="sync-banner">
+    <div class="dot amber" id="sync-dot"></div>
+    <span id="sync-text">Loading shared history from Google Sheets...</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-num accent" id="stat-total">—</div><div class="stat-lbl">Total tracked</div></div>
+    <div class="stat"><div class="stat-num" id="stat-sessions">—</div><div class="stat-lbl">Sessions</div></div>
+    <div class="stat"><div class="stat-num" id="stat-today">—</div><div class="stat-lbl">Added today</div></div>
+  </div>
+
+  <div class="input-section">
+    <div class="input-header">
+      <div class="input-label">Today's leads</div>
+      <div class="line-count" id="line-count">0 lines</div>
+    </div>
+    <textarea id="input"
+      placeholder="Paste Instagram URLs, usernames, or @handles — one per line&#10;&#10;https://www.instagram.com/username/reels/?hl=en&#10;@username&#10;username"
+      oninput="updateLineCount()"></textarea>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-accent" id="run-btn" onclick="runDedupe()" disabled style="flex:1;">Loading...</button>
+    <button class="btn btn-ghost" onclick="toggleHistory()" id="hist-btn">History</button>
+    <button class="btn btn-ghost" onclick="syncNow()">Sync</button>
+  </div>
+
+  <div id="result-section" style="display:none;"></div>
+  <div id="history-section" style="display:none;"></div>
+
+  <div class="bottom-bar">
+    <div class="footer-text">Shared via <span>Google Sheets</span> · Neo Media Key</div>
+    <div class="footer-text" id="last-sync"></div>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwHTbilBkadh9WcTxRdp8d4MntMVYDsn_-fixusjPU3nodkj8I1ey96GTuUorhEK8Yy/exec';
+const SESS_KEY = 'nmk_ig_sessions_v2';
+const NAME_KEY = 'nmk_ig_username';
+
+let sharedHistory = [];   // from Google Sheets
+let sessions = [];        // local session log
+let uniqueResult = [];
+let xlsxLoaded = false;
+let historyLoaded = false;
+
+const IG_SUB_PAGES = new Set(['reels','reel','tv','igtv','stories','highlights','tagged','following','followers','saved','explore','live','guide','guides','channel','mentions','shop','p','accounts']);
+
+function normalize(link) {
+  let s = link.trim().toLowerCase().replace(/^@/, '');
+  if (!s) return null;
+  if (!s.startsWith('http')) {
+    s = s.includes('instagram.com') ? 'https://' + s : 'https://www.instagram.com/' + s;
+  }
+  try {
+    const u = new URL(s);
+    if (!u.hostname.includes('instagram.com')) return null;
+    const segments = u.pathname.split('/').filter(p => p.length > 0);
+    if (!segments.length) return null;
+    const username = segments[0];
+    if (IG_SUB_PAGES.has(username)) return null;
+    return 'https://www.instagram.com/' + username + '/';
+  } catch { return null; }
+}
+
+function toast(msg, duration = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+function setSyncStatus(state, msg) {
+  const banner = document.getElementById('sync-banner');
+  const dot = document.getElementById('sync-dot');
+  const text = document.getElementById('sync-text');
+  banner.className = 'sync-banner ' + state;
+  dot.className = 'dot ' + (state === 'syncing' ? 'amber' : state === 'success' ? 'green' : 'red');
+  text.textContent = msg;
+}
+
+function saveName() {
+  localStorage.setItem(NAME_KEY, document.getElementById('user-name').value.trim());
+}
+
+function getName() {
+  return document.getElementById('user-name').value.trim() || localStorage.getItem(NAME_KEY) || 'Unknown';
+}
+
+function loadSessions() {
+  try { sessions = JSON.parse(localStorage.getItem(SESS_KEY) || '[]'); } catch { sessions = []; }
+}
+
+function saveSessions() {
+  localStorage.setItem(SESS_KEY, JSON.stringify(sessions));
+}
+
+async function fetchHistory() {
+  setSyncStatus('syncing', 'Syncing with Google Sheets...');
+  try {
+    const res = await fetch(SCRIPT_URL + '?action=getAll', { method: 'GET' });
+    const json = await res.json();
+    if (json.leads) {
+      sharedHistory = json.leads;
+      historyLoaded = true;
+      setSyncStatus('success', sharedHistory.length + ' leads in shared pool · synced just now');
+      document.getElementById('last-sync').textContent = 'Last sync: ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      refreshStats();
+      setReady();
+      return true;
+    } else {
+      throw new Error('Bad response');
+    }
+  } catch (e) {
+    setSyncStatus('error', 'Could not reach Google Sheets — check your connection');
+    document.getElementById('ready-dot').className = 'dot red';
+    document.getElementById('status-text').textContent = 'Offline';
+    return false;
+  }
+}
+
+async function pushLeads(leads, addedBy) {
+  const res = await fetch(SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'addLeads', leads, addedBy })
+  });
+  return await res.json();
+}
+
+function setReady() {
+  if (!xlsxLoaded || !historyLoaded) return;
+  document.getElementById('ready-dot').className = 'dot green';
+  document.getElementById('status-text').textContent = 'Ready · ' + sharedHistory.length + ' tracked';
+  const btn = document.getElementById('run-btn');
+  btn.disabled = false;
+  btn.textContent = 'Find unique leads →';
+}
+
+function refreshStats() {
+  document.getElementById('stat-total').textContent = sharedHistory.length;
+  document.getElementById('stat-sessions').textContent = sessions.length;
+  const today = new Date().toDateString();
+  const todayCount = sessions.filter(s => new Date(s.date).toDateString() === today).reduce((a, s) => a + s.added, 0);
+  document.getElementById('stat-today').textContent = todayCount;
+}
+
+function updateLineCount() {
+  const n = document.getElementById('input').value.split('\n').filter(l => l.trim()).length;
+  document.getElementById('line-count').textContent = n + ' line' + (n !== 1 ? 's' : '');
+}
+
+async function runDedupe() {
+  const raw = document.getElementById('input').value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (!raw.length) { toast('Paste some leads first'); return; }
+  if (!getName()) { toast('Enter your name first'); document.getElementById('user-name').focus(); return; }
+
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true; btn.textContent = 'Processing...';
+
+  const histSet = new Set(sharedHistory);
+  const seenInBatch = new Set();
+  const newUnique = [];
+  let dupesInBatch = 0, dupesVsHistory = 0;
+
+  for (const link of raw) {
+    const norm = normalize(link);
+    if (!norm) continue;
+    if (seenInBatch.has(norm)) { dupesInBatch++; continue; }
+    seenInBatch.add(norm);
+    if (histSet.has(norm)) { dupesVsHistory++; continue; }
+    newUnique.push(norm);
+  }
+
+  uniqueResult = newUnique;
+
+  // Push to Google Sheets
+  if (newUnique.length > 0) {
+    setSyncStatus('syncing', 'Saving ' + newUnique.length + ' new leads to Google Sheets...');
+    try {
+      await pushLeads(newUnique, getName());
+      sharedHistory = [...sharedHistory, ...newUnique];
+      setSyncStatus('success', sharedHistory.length + ' leads in shared pool · just updated');
+      document.getElementById('status-text').textContent = 'Ready · ' + sharedHistory.length + ' tracked';
+    } catch(e) {
+      setSyncStatus('error', 'Could not save to Sheets — leads found locally but not synced');
+    }
+  }
+
+  sessions.push({ date: new Date().toISOString(), input: raw.length, added: newUnique.length, dupesInBatch, dupesVsHistory, by: getName(), links: newUnique });
+  saveSessions();
+  refreshStats();
+
+  const rs = document.getElementById('result-section');
+  rs.innerHTML = `
+    <div class="result-card">
+      <div class="result-header">
+        <div class="result-title">Result</div>
+        <div class="tags">
+          <span class="tag tag-green">${newUnique.length} unique</span>
+          ${dupesInBatch > 0 ? `<span class="tag tag-amber">${dupesInBatch} in-batch dupes</span>` : ''}
+          ${dupesVsHistory > 0 ? `<span class="tag tag-red">${dupesVsHistory} already in shared pool</span>` : ''}
+          <span class="tag tag-blue">by ${getName()}</span>
+        </div>
+      </div>
+      <div class="result-links" id="result-links">${newUnique.length > 0 ? newUnique.map((l,i) => (i+1)+'. '+l).join('\n') : 'No new unique leads — all already in the shared pool.'}</div>
+      <div class="result-actions">
+        <button class="btn btn-accent" onclick="downloadXLSX()" style="flex:1;" id="dl-btn">Download .xlsx</button>
+        <button class="btn btn-ghost" onclick="copyResult()">Copy</button>
+      </div>
+    </div>`;
+  rs.style.display = 'block';
+  document.getElementById('history-section').style.display = 'none';
+
+  btn.disabled = false; btn.textContent = 'Find unique leads →';
+  if (newUnique.length > 0) toast(newUnique.length + ' unique leads found & saved');
+  else toast('All duplicates — nothing new');
+}
+
+function downloadXLSX() {
+  if (!uniqueResult.length) { toast('Nothing to download'); return; }
+  const btn = document.getElementById('dl-btn');
+  btn.disabled = true; btn.textContent = 'Generating...';
+  setTimeout(() => {
+    const wb = XLSX.utils.book_new();
+    const today = new Date().toLocaleDateString('en-IN');
+    const data = [['#', 'Instagram Profile URL', 'Date Added', 'Added By']];
+    uniqueResult.forEach((l, i) => data.push([i+1, l, today, getName()]));
+    const ws = XLSX.utils.aoa_to_sheet(data);
+    ws['!cols'] = [{ wch: 5 }, { wch: 55 }, { wch: 16 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'Unique Leads');
+    const dateStr = new Date().toISOString().split('T')[0];
+    XLSX.writeFile(wb, `ig_leads_${dateStr}.xlsx`);
+    toast('Saved ig_leads_' + dateStr + '.xlsx');
+    btn.disabled = false; btn.textContent = 'Download .xlsx';
+  }, 0);
+}
+
+function copyResult() {
+  navigator.clipboard.writeText(uniqueResult.join('\n')).then(() => toast('Copied ' + uniqueResult.length + ' links')).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = uniqueResult.join('\n'); document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta); toast('Copied');
+  });
+}
+
+async function syncNow() {
+  const btn = document.getElementById('run-btn');
+  btn.disabled = true;
+  await fetchHistory();
+  btn.disabled = false;
+  btn.textContent = 'Find unique leads →';
+}
+
+function toggleHistory() {
+  const hs = document.getElementById('history-section');
+  if (hs.style.display !== 'none') { hs.style.display = 'none'; return; }
+  document.getElementById('result-section').style.display = 'none';
+  renderHistory('');
+  hs.style.display = 'block';
+}
+
+function renderHistory(searchTerm) {
+  const hs = document.getElementById('history-section');
+  const term = searchTerm.toLowerCase().trim();
+
+  if (!sessions.length && !term) {
+    hs.innerHTML = `<div class="history-card"><div class="empty">No local sessions yet.</div></div>`;
+    return;
+  }
+
+  let content = '';
+  if (term) {
+    const matches = [];
+    sessions.forEach(s => (s.links||[]).forEach(l => { if (l.includes(term)) matches.push({ l, s }); }));
+    content = `<div class="history-card">
+      <div class="history-header"><span>Search results</span><span class="tag tag-green">${matches.length} found</span></div>
+      ${matches.length ? matches.map((m,i) => {
+        const d = new Date(m.s.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+        return `<div class="session-row" style="cursor:default;">
+          <div style="flex:1;min-width:0;">
+            <div class="session-date" style="word-break:break-all;">${i+1}. ${m.l}</div>
+            <div class="session-meta">${d} · ${m.s.by||'Unknown'}</div>
+          </div>
+          <button class="btn btn-ghost" style="font-size:10px;padding:3px 10px;" onclick="copySingle('${m.l}')">Copy</button>
+        </div>`;
+      }).join('') : `<div class="empty">No matches for "${searchTerm}"</div>`}
+    </div>`;
+  } else {
+    content = [...sessions].reverse().map((s, ri) => {
+      const si = sessions.length - 1 - ri;
+      const d = new Date(s.date);
+      const ds = d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+      const ts = d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
+      const links = s.links || [];
+      return `<div class="history-card" style="margin-bottom:10px;">
+        <div class="session-row" onclick="toggleSession('sess-${si}','chevron-${si}')">
+          <div>
+            <div class="session-date">${ds} · ${ts} · <span style="color:var(--accent)">${s.by||'Unknown'}</span></div>
+            <div class="session-meta">Input: ${s.input} · Removed: ${s.dupesInBatch+s.dupesVsHistory} · ${links.length} new links</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="tag tag-green">+${s.added}</span>
+            <span style="font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace;" id="chevron-${si}">▼</span>
+          </div>
+        </div>
+        <div id="sess-${si}" style="display:none;">
+          ${links.length > 0 ? `
+          <div style="display:flex;gap:8px;padding:10px 16px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);">
+            <button class="btn btn-accent" style="font-size:11px;padding:6px 14px;" onclick="downloadSessionXLSX(${si})">Download .xlsx</button>
+            <button class="btn btn-ghost" style="font-size:11px;padding:6px 14px;" onclick="copySession(${si})">Copy all</button>
+          </div>
+          ${links.map((l,i) => `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 16px;border-bottom:1px solid var(--border);gap:8px;">
+            <div style="font-size:11px;font-family:'JetBrains Mono',monospace;color:#aaa;word-break:break-all;flex:1;">${i+1}. ${l}</div>
+            <button class="btn btn-ghost" style="font-size:10px;padding:3px 8px;flex-shrink:0;" onclick="copySingle('${l}')">Copy</button>
+          </div>`).join('')}` : `<div class="empty">No links stored.</div>`}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  hs.innerHTML = `<div style="margin-bottom:12px;">
+    <input type="text" placeholder="Search across all your sessions..."
+      oninput="renderHistory(this.value)"
+      style="width:100%;padding:10px 14px;background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;outline:none;"
+      value="${searchTerm}" />
+  </div>` + content;
+}
+
+function toggleSession(id, chevId) {
+  const el = document.getElementById(id);
+  const ch = document.getElementById(chevId);
+  const open = el.style.display === 'none';
+  el.style.display = open ? 'block' : 'none';
+  if (ch) ch.textContent = open ? '▲' : '▼';
+}
+
+function copySingle(link) {
+  navigator.clipboard.writeText(link).then(() => toast('Copied')).catch(() => {
+    const ta = document.createElement('textarea'); ta.value = link;
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('Copied');
+  });
+}
+
+function copySession(si) {
+  const links = (sessions[si].links||[]).join('\n');
+  navigator.clipboard.writeText(links).then(() => toast('Copied ' + (sessions[si].links||[]).length + ' links')).catch(() => {
+    const ta = document.createElement('textarea'); ta.value = links;
+    document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('Copied');
+  });
+}
+
+function downloadSessionXLSX(si) {
+  const s = sessions[si];
+  const links = s.links || [];
+  if (!links.length) { toast('No links'); return; }
+  const wb = XLSX.utils.book_new();
+  const d = new Date(s.date).toLocaleDateString('en-IN');
+  const data = [['#','Instagram Profile URL','Date Added','Added By']];
+  links.forEach((l,i) => data.push([i+1, l, d, s.by||'Unknown']));
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [{wch:5},{wch:55},{wch:16},{wch:16}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Leads');
+  XLSX.writeFile(wb, `ig_leads_${new Date(s.date).toISOString().split('T')[0]}.xlsx`);
+  toast('Downloaded');
+}
+
+// Init
+loadSessions();
+const savedName = localStorage.getItem(NAME_KEY);
+if (savedName) document.getElementById('user-name').value = savedName;
+
+// XLSX ready check
+function checkXLSX() {
+  if (typeof XLSX !== 'undefined') { xlsxLoaded = true; setReady(); }
+  else setTimeout(checkXLSX, 100);
+}
+checkXLSX();
+
+// Load shared history
+fetchHistory();
+</script>
+</body>
+</html>
